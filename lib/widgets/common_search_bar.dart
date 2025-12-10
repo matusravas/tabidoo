@@ -9,6 +9,8 @@ class CommonSearchBar extends StatelessWidget {
   final bool readOnly;
   final VoidCallback? onClear;
   final bool alwaysShowClear;
+  final IconData? leadingIcon;
+  final VoidCallback? onLeadingIconTap;
 
   const CommonSearchBar({
     super.key,
@@ -20,6 +22,8 @@ class CommonSearchBar extends StatelessWidget {
     this.readOnly = false,
     this.onClear,
     this.alwaysShowClear = false,
+    this.leadingIcon,
+    this.onLeadingIconTap,
   });
 
   @override
@@ -43,18 +47,20 @@ class CommonSearchBar extends StatelessWidget {
             color: Colors.grey[400],
             fontWeight: FontWeight.w500,
           ),
-          prefixIcon: const Icon(Icons.search, color: Colors.white),
-          suffixIcon: _shouldShowClear()
+          prefixIcon: leadingIcon != null
+              ? IconButton(
+                  icon: Icon(leadingIcon, color: Colors.white),
+                  onPressed: onLeadingIconTap,
+                )
+              : const Icon(Icons.search, color: Colors.white),
+          suffixIcon: (controller != null && controller!.text.isNotEmpty)
               ? IconButton(
                   icon: const Icon(Icons.clear, color: Colors.white),
-                  onPressed: onClear ?? () {
-                    if (controller != null) {
-                      controller!.clear();
-                      onChanged?.call('');
-                    } else {
-                      Navigator.maybePop(context);
-                    }
-                  },
+                  onPressed: onClear ??
+                      () {
+                        controller!.clear();
+                        onChanged?.call('');
+                      },
                 )
               : null,
           border: InputBorder.none,
@@ -65,11 +71,5 @@ class CommonSearchBar extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  bool _shouldShowClear() {
-    if (alwaysShowClear) return true;
-    if (controller != null && controller!.text.isNotEmpty) return true;
-    return false;
   }
 }

@@ -11,7 +11,7 @@ class DatabaseService {
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await _initDB('tabs_v4.db'); // New DB with play tracking
+    _database = await _initDB('tabs_v5.db'); // Updated with source field
     return _database!;
   }
 
@@ -34,7 +34,8 @@ class DatabaseService {
         votes INTEGER,
         content TEXT,
         is_favorite INTEGER DEFAULT 0,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        source TEXT DEFAULT 'ultimate'
       )
     ''');
     

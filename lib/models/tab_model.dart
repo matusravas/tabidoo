@@ -9,6 +9,7 @@ class TabModel {
   final String? content; // Nullable, fetched only when viewing
   final bool isFavorite;
   final int createdAt; // Timestamp in milliseconds
+  final String source; // 'ultimate' or 'supermusic'
 
   TabModel({
     required this.id,
@@ -21,6 +22,7 @@ class TabModel {
     this.content,
     this.isFavorite = false,
     int? createdAt,
+    this.source = 'ultimate',
   }) : createdAt = createdAt ?? DateTime.now().millisecondsSinceEpoch;
 
   Map<String, dynamic> toMap() {
@@ -35,6 +37,7 @@ class TabModel {
       'content': content,
       'is_favorite': isFavorite ? 1 : 0,
       'created_at': createdAt,
+      'source': source,
     };
   }
 
@@ -50,6 +53,7 @@ class TabModel {
       content: map['content'],
       isFavorite: map['is_favorite'] == 1,
       createdAt: map['created_at'],
+      source: map['source'] ?? 'ultimate',
     );
   }
   TabModel copyWith({
@@ -63,6 +67,7 @@ class TabModel {
     String? content,
     bool? isFavorite,
     int? createdAt,
+    String? source,
   }) {
     return TabModel(
       id: id ?? this.id,
@@ -75,6 +80,7 @@ class TabModel {
       content: content ?? this.content,
       isFavorite: isFavorite ?? this.isFavorite,
       createdAt: createdAt ?? this.createdAt,
+      source: source ?? this.source,
     );
   }
 }

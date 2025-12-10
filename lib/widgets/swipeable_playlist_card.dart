@@ -3,6 +3,7 @@ import '../models/tab_model.dart';
 import '../services/database_service.dart';
 import '../constants/colors.dart';
 import '../constants/app_strings.dart';
+import '../services/scraper_service.dart';
 import 'playlist_utils.dart';
 
 class SwipeablePlaylistCard extends StatefulWidget {
@@ -161,7 +162,51 @@ class _SwipeablePlaylistCardState extends State<SwipeablePlaylistCard> with Sing
         );
       }
     } else {
-      await DatabaseService.instance.saveTab(widget.tab);
+      // Check if we need to download content
+      TabModel tabToSave = widget.tab;
+      
+      if (widget.tab.content == null || widget.tab.content!.isEmpty) {
+        // Show downloading message
+        if (mounted) {
+          scaffoldMessenger.clearSnackBars();
+          scaffoldMessenger.showSnackBar(
+            SnackBar(
+              content: Text(AppStrings.downloadingForOffline(widget.tab.title)),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        
+        try {
+          // Fetch content based on source
+          final scraper = ScraperService();
+          final content = widget.tab.source == 'supermusic'
+              ? await scraper.fetchSupermusicContent(widget.tab.url)
+              : await scraper.fetchTabContent(widget.tab.url);
+          
+          if (content == null) {
+            throw Exception("Content not found");
+          }
+          
+          // Create tab with content
+          tabToSave = widget.tab.copyWith(content: content);
+        } catch (e) {
+          if (mounted) {
+            scaffoldMessenger.clearSnackBars();
+            scaffoldMessenger.showSnackBar(
+              SnackBar(
+                content: Text(AppStrings.error(e.toString())),
+                backgroundColor: Colors.red.withOpacity(0.8),
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          }
+          _resetSwipe();
+          return;
+        }
+      }
+      
+      await DatabaseService.instance.saveTab(tabToSave);
       setState(() => _isSaved = true);
       if (mounted) {
         scaffoldMessenger.clearSnackBars();

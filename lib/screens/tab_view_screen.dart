@@ -4,6 +4,8 @@ import '../models/playlist_model.dart';
 import '../services/scraper_service.dart';
 import '../services/database_service.dart';
 import '../widgets/tab_content_widget.dart';
+import '../widgets/chord_bar_widget.dart';
+import '../utils/chord_utils.dart';
 
 class TabViewScreen extends StatefulWidget {
   final TabModel tab;
@@ -37,15 +39,15 @@ class _TabViewScreenState extends State<TabViewScreen> {
         }
       });
     }
-    
+
     // Record that this tab was played/opened
     await DatabaseService.instance.recordTabPlay(widget.tab.id);
-    
+
     // If we have content from DB, don't try to fetch from network
     if (_content != null) {
       return;
     }
-    
+
     // If no content in DB, try to fetch from network
     await _loadContent();
   }
@@ -55,7 +57,10 @@ class _TabViewScreenState extends State<TabViewScreen> {
     if (_content != null) return;
 
     try {
-      final content = await ScraperService().fetchTabContent(widget.tab.url);
+      final scraper = ScraperService();
+      final content = widget.tab.source == 'supermusic'
+          ? await scraper.fetchSupermusicContent(widget.tab.url)
+          : await scraper.fetchTabContent(widget.tab.url);
       if (mounted) {
         setState(() {
           _content = content;
@@ -91,14 +96,14 @@ class _TabViewScreenState extends State<TabViewScreen> {
         );
         return;
       }
-      
+
       // If content failed to load, try loading it again
       if (_content == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Loading tab content...')),
         );
         await _loadContent();
-        
+
         // Check if it loaded successfully
         if (_content == null) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -110,7 +115,7 @@ class _TabViewScreenState extends State<TabViewScreen> {
           return;
         }
       }
-      
+
       // Now save with content
       final tabToSave = TabModel(
         id: widget.tab.id,
@@ -122,10 +127,10 @@ class _TabViewScreenState extends State<TabViewScreen> {
         votes: widget.tab.votes,
         content: _content,
       );
-      
+
       await DatabaseService.instance.saveTab(tabToSave);
       setState(() => _isSaved = true);
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -149,7 +154,7 @@ class _TabViewScreenState extends State<TabViewScreen> {
       );
       return;
     }
-    
+
     if (_content == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -190,13 +195,17 @@ class _TabViewScreenState extends State<TabViewScreen> {
             children: [
               Text(
                 'Add to Playlist',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(color: Colors.white),
               ),
               const SizedBox(height: 16),
               if (playlists.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(16.0),
-                  child: Text('No playlists created yet.', style: TextStyle(color: Colors.grey)),
+                  child: Text('No playlists created yet.',
+                      style: TextStyle(color: Colors.grey)),
                 )
               else
                 ListView.builder(
@@ -205,14 +214,19 @@ class _TabViewScreenState extends State<TabViewScreen> {
                   itemBuilder: (context, index) {
                     final playlist = playlists[index];
                     return ListTile(
-                      leading: const Icon(Icons.playlist_add, color: Colors.white),
-                      title: Text(playlist.name, style: const TextStyle(color: Colors.white)),
+                      leading:
+                          const Icon(Icons.playlist_add, color: Colors.white),
+                      title: Text(playlist.name,
+                          style: const TextStyle(color: Colors.white)),
                       onTap: () async {
-                        await DatabaseService.instance.addTabToPlaylist(playlist.id, tabWithContent);
+                        await DatabaseService.instance
+                            .addTabToPlaylist(playlist.id, tabWithContent);
                         if (context.mounted) {
                           Navigator.pop(context);
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('${widget.tab.title} added to ${playlist.name}')),
+                            SnackBar(
+                                content: Text(
+                                    '${widget.tab.title} added to ${playlist.name}')),
                           );
                         }
                       },
@@ -221,7 +235,8 @@ class _TabViewScreenState extends State<TabViewScreen> {
                 ),
               ListTile(
                 leading: const Icon(Icons.add, color: Colors.green),
-                title: const Text('Create New Playlist', style: TextStyle(color: Colors.green)),
+                title: const Text('Create New Playlist',
+                    style: TextStyle(color: Colors.green)),
                 onTap: () {
                   Navigator.pop(context);
                   _showCreatePlaylistDialog();
@@ -246,7 +261,7 @@ class _TabViewScreenState extends State<TabViewScreen> {
       );
       return;
     }
-    
+
     if (_content == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -272,12 +287,13 @@ class _TabViewScreenState extends State<TabViewScreen> {
 
     final controller = TextEditingController();
     if (!mounted) return;
-    
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF2C2C2C),
-        title: const Text('New Playlist', style: TextStyle(color: Colors.white)),
+        title:
+            const Text('New Playlist', style: TextStyle(color: Colors.white)),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -285,7 +301,8 @@ class _TabViewScreenState extends State<TabViewScreen> {
           decoration: const InputDecoration(
             hintText: 'Playlist Name',
             hintStyle: TextStyle(color: Colors.grey),
-            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey)),
+            enabledBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: Colors.grey)),
           ),
         ),
         actions: [
@@ -297,21 +314,24 @@ class _TabViewScreenState extends State<TabViewScreen> {
             onPressed: () async {
               if (controller.text.isNotEmpty) {
                 print('Creating playlist: ${controller.text}');
-                final id = await DatabaseService.instance.createPlaylist(controller.text);
+                final id = await DatabaseService.instance
+                    .createPlaylist(controller.text);
                 print('Playlist created with id: $id');
-                
+
                 // Add a small delay to ensure the playlist is fully committed
                 await Future.delayed(const Duration(milliseconds: 100));
-                
+
                 print('Adding tab ${widget.tab.id} to playlist $id');
-                await DatabaseService.instance.addTabToPlaylist(id, tabWithContent);
+                await DatabaseService.instance
+                    .addTabToPlaylist(id, tabWithContent);
                 print('Tab added to playlist');
-                
+
                 if (context.mounted) {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Created "${controller.text}" and added song'),
+                      content:
+                          Text('Created "${controller.text}" and added song'),
                       backgroundColor: Colors.black.withOpacity(0.8),
                     ),
                   );
@@ -328,195 +348,155 @@ class _TabViewScreenState extends State<TabViewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF121212), Color(0xFF000000)],
-          ),
+      backgroundColor: const Color(0xFF121212),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF121212),
+        elevation: 0,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.tab.title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              widget.tab.artist,
+              style: TextStyle(
+                color: Colors.white.withOpacity(0.7),
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
-        child: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            SliverAppBar(
-              expandedHeight: 200,
-              pinned: true,
-              backgroundColor: const Color(0xFF121212),
-              flexibleSpace: FlexibleSpaceBar(
-                centerTitle: true,
-                titlePadding: const EdgeInsets.only(bottom: 16),
-                title: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.end,
+        actions: [
+          IconButton(
+            icon: Icon(_isSaved ? Icons.favorite : Icons.favorite_border),
+            color: _isSaved ? Theme.of(context).primaryColor : Colors.white,
+            onPressed: _toggleSave,
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: Colors.white),
+            color: const Color(0xFF2C2C2C),
+            onSelected: (value) async {
+              if (value == 'add_playlist') {
+                _addToPlaylist();
+              } else if (value == 'remove_library') {
+                if (_isSaved) {
+                  await DatabaseService.instance.deleteTab(widget.tab.id);
+                  setState(() => _isSaved = false);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Removed from library')),
+                    );
+                  }
+                }
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'add_playlist',
+                child: Row(
                   children: [
-                    Text(
-                      widget.tab.title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                        shadows: [Shadow(color: Colors.black, blurRadius: 10)],
-                      ),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      widget.tab.artist,
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.9),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        shadows: const [Shadow(color: Colors.black, blurRadius: 10)],
-                      ),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-                background: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Theme.of(context).primaryColor.withOpacity(0.3),
-                            const Color(0xFF121212),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Center(
-                      child: Icon(Icons.music_note, size: 80, color: Colors.white.withOpacity(0.1)),
-                    ),
+                    Icon(Icons.playlist_add, color: Colors.white, size: 20),
+                    SizedBox(width: 12),
+                    Text('Add to playlist',
+                        style: TextStyle(color: Colors.white)),
                   ],
                 ),
               ),
-              actions: [
-                IconButton(
-                  icon: Icon(_isSaved ? Icons.favorite : Icons.favorite_border),
-                  color: _isSaved ? Theme.of(context).primaryColor : Colors.white,
-                  onPressed: _toggleSave,
-                ),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert, color: Colors.white),
-                  color: const Color(0xFF2C2C2C),
-                  onSelected: (value) async {
-                    if (value == 'add_playlist') {
-                      _addToPlaylist();
-                    } else if (value == 'remove_library') {
-                      if (_isSaved) {
-                        await DatabaseService.instance.deleteTab(widget.tab.id);
-                        setState(() => _isSaved = false);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Removed from library')),
-                          );
-                        }
-                      }
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'add_playlist',
-                      child: Row(
-                        children: [
-                          Icon(Icons.playlist_add, color: Colors.white, size: 20),
-                          SizedBox(width: 12),
-                          Text('Add to playlist', style: TextStyle(color: Colors.white)),
-                        ],
-                      ),
-                    ),
-                    if (_isSaved)
-                      const PopupMenuItem(
-                        value: 'remove_library',
-                        child: Row(
-                          children: [
-                            Icon(Icons.delete, color: Colors.red, size: 20),
-                            SizedBox(width: 12),
-                            Text('Remove from library', style: TextStyle(color: Colors.red)),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-          body: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              if (_isSaved)
+                const PopupMenuItem(
+                  value: 'remove_library',
+                  child: Row(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Type: ${widget.tab.type}',
-                            style: const TextStyle(color: Colors.grey),
-                          ),
-                          Row(
-                            children: [
-                              const Icon(Icons.star, color: Colors.amber, size: 16),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${widget.tab.rating} (${widget.tab.votes})',
-                                style: const TextStyle(color: Colors.grey),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const Divider(color: Colors.grey),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.remove, color: Colors.white),
-                            onPressed: () => setState(() => _fontSize = (_fontSize - 1).clamp(10.0, 30.0)),
-                          ),
-                          Text('Size: ${_fontSize.toInt()}', style: const TextStyle(color: Colors.white)),
-                          IconButton(
-                            icon: const Icon(Icons.add, color: Colors.white),
-                            onPressed: () => setState(() => _fontSize = (_fontSize + 1).clamp(10.0, 30.0)),
-                          ),
-                        ],
-                      ),
-                      if (_content != null)
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E1E1E),
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.3),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: TabContentWidget(
-                            content: _content!,
-                            fontSize: _fontSize,
-                          ),
-                        )
-                      else
-                        const Center(child: Text('Failed to load tab content')),
-                      const SizedBox(height: 50),
+                      Icon(Icons.delete, color: Colors.red, size: 20),
+                      SizedBox(width: 12),
+                      Text('Remove from library',
+                          style: TextStyle(color: Colors.red)),
                     ],
                   ),
                 ),
-        ),
+            ],
+          ),
+        ],
       ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                // Chord bar in rounded container
+                if (_content != null)
+                  Container(
+                    margin: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E1E1E),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: _buildChordBar(),
+                    ),
+                  ),
+                // Scrollable tab content with zoom
+                Expanded(
+                  child: _content != null
+                      ? InteractiveViewer(
+                          minScale: 0.8,
+                          maxScale: 2.5,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1E1E1E),
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.3),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: TabContentWidget(
+                                content: _content!,
+                                fontSize: _fontSize,
+                                showChordBar: false,
+                              ),
+                            ),
+                          ),
+                        )
+                      : const Center(child: Text('Failed to load tab content')),
+                ),
+              ],
+            ),
     );
   }
-}
 
+  // Build the chord bar widget
+  Widget _buildChordBar() {
+    final chords = ChordUtils.extractChords(_content!);
+
+    if (chords.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return ChordBarWidget(chords: chords);
+  }
+}
